@@ -9,37 +9,45 @@ const formTitle = document.getElementById('formTitle');
 const formSubtitle = document.getElementById('formSubtitle');
 let toastTimer;
 let activityPage = 0;
-let notificationIndex = 2;
+let notificationIndex = 0;
 let currentEmail = '';
 let loggedExpenses = [];
+let loggedIncomes = [];
+let savedBills = [];
+let selectedBillId = null;
 const dashboardNotifications = [
   'Unable to load dashboard data. Please check your connection and try again.',
-  'Welcome! Start by logging your first expense or income.',
-  'You have pending roommate bills to settle.'
-];
-
-const activityPages = [
-  [
-    ['⌂', 'Home supplies', 'Today, 10:42 AM', '-₱42.50', 'coral'],
-    ['↗', 'Monthly salary', 'Yesterday, 9:00 AM', '+₱2,700.00', 'mint income'],
-    ['✦', 'Morning coffee', 'Yesterday, 8:15 AM', '-₱5.20', 'yellow']
-  ],
-  [
-    ['▣', 'Internet bill', 'Oct 06, 2:30 PM', '-₱65.00', 'coral'],
-    ['↗', 'Freelance payment', 'Oct 05, 11:20 AM', '+₱450.00', 'mint income'],
-    ['●', 'Grocery run', 'Oct 04, 5:45 PM', '-₱84.20', 'yellow']
-  ]
+  'Welcome! Start by logging your first expense or income.'
 ];
 
 const defaultAccounts = { 'johndoe@email.com': '12345678' };
 const demoEmail = 'johndoe@email.com';
+const clearLegacyExpenseData = () => {
+  const migrationKey = 'pocketMoneyCleanDashboardV1';
+  if (localStorage.getItem(migrationKey) === 'true') return;
+  Object.keys(localStorage)
+    .filter((key) => key.startsWith('pocketMoneyExpenses:'))
+    .forEach((key) => localStorage.removeItem(key));
+  localStorage.setItem(migrationKey, 'true');
+};
 const getAccounts = () => ({ ...defaultAccounts, ...JSON.parse(localStorage.getItem('pocketMoneyAccounts') || '{}') });
 const moneyFormat = (amount) => `₱${amount.toFixed(2)}`;
-const isDemoUser = () => currentEmail === demoEmail;
 const getExpenseKey = () => `pocketMoneyExpenses:${currentEmail}`;
 const getLoggedExpenses = () => JSON.parse(localStorage.getItem(getExpenseKey()) || '[]');
+const getIncomeKey = () => `pocketMoneyIncomes:${currentEmail}`;
+const getLoggedIncomes = () => JSON.parse(localStorage.getItem(getIncomeKey()) || '[]');
+const getBillKey = () => `pocketMoneyBills:${currentEmail}`;
+const getSavedBills = () => JSON.parse(localStorage.getItem(getBillKey()) || '[]');
 const getTagValues = (form) => ['bills', 'food', 'transportation', 'entertainment', 'school', 'emergency'].map((name) => Number(form.elements[name].value));
 const getTotalExpense = (values) => values.reduce((total, value) => total + value, 0);
+const toCents = (amount) => Math.round(amount * 100);
+const splitEqually = (total, count) => {
+  const cents = toCents(total);
+  const share = Math.floor(cents / count);
+  return Array.from({ length: count }, (_, index) => (share + (index < cents % count ? 1 : 0)) / 100);
+};
+const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const formatDate = (date) => new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 const showToast = (message) => {
   toastMessage.textContent = message;
   toast.classList.add('show');
@@ -56,7 +64,10 @@ const setMode = (mode) => {
 };
 const showDashboard = (email) => {
   currentEmail = email;
+  clearLegacyExpenseData();
   loggedExpenses = getLoggedExpenses();
+  loggedIncomes = getLoggedIncomes();
+  savedBills = getSavedBills();
   const name = email.split('@')[0].split(/[._-]/)[0];
   const displayName = name.charAt(0).toUpperCase() + name.slice(1);
   document.getElementById('userName').textContent = displayName;
@@ -66,17 +77,53 @@ const showDashboard = (email) => {
   activityPage = 0;
   renderActivityPage();
   updateExpenseSummary();
-  notificationIndex = 2;
-  showToast('You have pending roommate bills to settle.');
+  notificationIndex = 1;
+  showToast('Welcome! Start by logging your first expense or income.');
 };
 
 const renderActivityPage = () => {
   const activityList = document.getElementById('activityList');
-  const customActivity = loggedExpenses.flatMap((expense) => Object.entries(expense.tags).filter(([, amount]) => amount > 0).map(([tag, amount]) => ['+', tag.charAt(0).toUpperCase() + tag.slice(1), `${expense.period} log`, `-${moneyFormat(amount)}`, 'coral']));
-  const activities = [...customActivity, ...(isDemoUser() ? activityPages.flat() : [])];
+  const expenseActivity = loggedExpenses.flatMap((expense) => Object.entries(expense.tags).filter(([, amount]) => amount > 0).map(([tag, amount]) => ({
+    title: tag.charAt(0).toUpperCase() + tag.slice(1),
+    date: `${expense.period} log`,
+    amount: `-${moneyFormat(amount)}`,
+    style: 'coral'
+  })));
+  const incomeActivity = loggedIncomes.map((income) => ({
+    title: income.label || income.source,
+    date: `${income.source} · ${formatDate(income.date)}`,
+    amount: `+${moneyFormat(income.amount)}`,
+    style: 'mint income'
+  }));
+  const activities = [...incomeActivity, ...expenseActivity];
   const pageCount = Math.max(1, Math.ceil(activities.length / 3));
   activityPage = Math.min(activityPage, pageCount - 1);
-  activityList.innerHTML = activities.slice(activityPage * 3, activityPage * 3 + 3).map(([icon, title, date, amount, style]) => `<div class="activity-row"><span class="activity-icon ${style.split(' ')[0]}">${icon}</span><div><strong>${title}</strong><small>${date}</small></div><b class="${style.includes('income') ? 'income' : ''}">${amount}</b></div>`).join('');
+  activityList.replaceChildren();
+  if (activities.length) {
+    activities.slice(activityPage * 3, activityPage * 3 + 3).forEach((activity) => {
+      const row = document.createElement('div');
+      row.className = 'activity-row';
+      const icon = document.createElement('span');
+      icon.className = `activity-icon ${activity.style.split(' ')[0]}`;
+      icon.textContent = activity.style.includes('income') ? '↗' : '+';
+      const details = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = activity.title;
+      const date = document.createElement('small');
+      date.textContent = activity.date;
+      details.append(title, date);
+      const amount = document.createElement('b');
+      amount.className = activity.style.includes('income') ? 'income' : '';
+      amount.textContent = activity.amount;
+      row.append(icon, details, amount);
+      activityList.append(row);
+    });
+  } else {
+    const emptyMessage = document.createElement('p');
+    emptyMessage.className = 'empty-activity';
+    emptyMessage.textContent = 'No activity yet. Log an expense or income to get started.';
+    activityList.append(emptyMessage);
+  }
   document.getElementById('previousPage').disabled = activityPage === 0;
   document.getElementById('nextPage').disabled = activityPage === pageCount - 1;
   document.getElementById('pageIndicator').textContent = `Page ${activityPage + 1} of ${pageCount}`;
@@ -84,16 +131,201 @@ const renderActivityPage = () => {
 
 const updateExpenseSummary = () => {
   const total = loggedExpenses.reduce((sum, expense) => sum + expense.total, 0);
-  const demoValues = isDemoUser();
-  document.getElementById('totalExpenses').textContent = moneyFormat((demoValues ? 1234.56 : 0) + total);
-  document.getElementById('totalIncome').textContent = moneyFormat(demoValues ? 3715.36 : 0);
-  document.getElementById('remainingAllowance').textContent = moneyFormat(demoValues ? 2480.80 : 0);
-  document.getElementById('pendingBills').textContent = moneyFormat(demoValues ? 120 : 0);
+  const allowance = loggedExpenses.reduce((sum, expense) => sum + expense.money, 0);
+  const incomeTotal = loggedIncomes.reduce((sum, income) => sum + income.amount, 0);
+  const pendingBillTotal = savedBills.reduce((sum, bill) => sum + bill.roommates.filter((roommate) => roommate.status === 'Pending').reduce((roommateSum, roommate) => roommateSum + roommate.share, 0), 0);
+  document.getElementById('totalExpenses').textContent = moneyFormat(total);
+  document.getElementById('totalIncome').textContent = moneyFormat(incomeTotal);
+  document.getElementById('remainingAllowance').textContent = moneyFormat(Math.max(0, allowance - total));
+  document.getElementById('pendingBills').textContent = moneyFormat(pendingBillTotal);
 };
 
 const expenseModal = document.getElementById('expenseModal');
 const expenseForm = document.getElementById('expenseForm');
 const expenseTotal = document.getElementById('expenseTotal');
+const incomeModal = document.getElementById('incomeModal');
+const incomeForm = document.getElementById('incomeForm');
+const billModal = document.getElementById('billModal');
+const billForm = document.getElementById('billForm');
+const billDetailModal = document.getElementById('billDetailModal');
+const renderIncomeList = () => {
+  const incomeList = document.getElementById('incomeList');
+  incomeList.replaceChildren();
+  if (!loggedIncomes.length) {
+    const emptyMessage = document.createElement('p');
+    emptyMessage.className = 'empty-income';
+    emptyMessage.textContent = 'No income recorded yet.';
+    incomeList.append(emptyMessage);
+    return;
+  }
+  loggedIncomes.forEach((income) => {
+    const item = document.createElement('li');
+    const details = document.createElement('div');
+    const label = document.createElement('strong');
+    label.textContent = income.label || income.source;
+    const metadata = document.createElement('small');
+    metadata.textContent = `${income.source} · ${formatDate(income.date)}`;
+    const amount = document.createElement('b');
+    amount.textContent = moneyFormat(income.amount);
+    details.append(label, metadata);
+    item.append(details, amount);
+    incomeList.append(item);
+  });
+};
+const renderBillShareRows = (preserved = null) => {
+  const rows = document.getElementById('billShareRows');
+  const count = Number(document.getElementById('billRoommateCount').value);
+  const shares = preserved || [...rows.querySelectorAll('.bill-share-row')].map((row) => ({
+    name: row.querySelector('[name="roommateName"]').value,
+    share: row.querySelector('[name="roommateShare"]').value,
+    status: row.querySelector('[name="roommateStatus"]').value
+  }));
+  const total = Number(billForm.elements.total.value) || 0;
+  const equal = document.getElementById('billSplitMode').value === 'equal';
+  const equalShares = count > 0 ? splitEqually(total, count) : [];
+  rows.replaceChildren();
+  for (let index = 0; index < count; index += 1) {
+    const row = document.createElement('div');
+    row.className = 'bill-share-row';
+    const nameLabel = document.createElement('label');
+    nameLabel.textContent = `Roommate ${index + 1}`;
+    const name = document.createElement('input');
+    name.type = 'text';
+    name.name = 'roommateName';
+    name.maxLength = 60;
+    name.placeholder = 'Roommate name';
+    name.required = true;
+    name.value = shares[index]?.name || '';
+    nameLabel.append(name);
+    const shareLabel = document.createElement('label');
+    shareLabel.textContent = 'Share';
+    const share = document.createElement('input');
+    share.type = 'number';
+    share.name = 'roommateShare';
+    share.min = '0.01';
+    share.step = '0.01';
+    share.required = true;
+    share.value = equal ? (equalShares[index] || 0).toFixed(2) : (shares[index]?.share || '');
+    share.readOnly = equal;
+    shareLabel.append(share);
+    const statusLabel = document.createElement('label');
+    statusLabel.textContent = 'Status';
+    const status = document.createElement('select');
+    status.name = 'roommateStatus';
+    for (const value of ['Pending', 'Paid']) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      status.append(option);
+    }
+    status.value = shares[index]?.status || 'Pending';
+    statusLabel.append(status);
+    row.append(nameLabel, shareLabel, statusLabel);
+    rows.append(row);
+  }
+};
+const renderBillRecords = () => {
+  const list = document.getElementById('billRecords');
+  list.replaceChildren();
+  if (!savedBills.length) {
+    const emptyMessage = document.createElement('p');
+    emptyMessage.className = 'empty-income';
+    emptyMessage.textContent = 'No bills saved yet.';
+    list.append(emptyMessage);
+    return;
+  }
+  savedBills.forEach((bill) => {
+    const pending = bill.roommates.filter((roommate) => roommate.status === 'Pending');
+    const paidCount = bill.roommates.length - pending.length;
+    const pendingTotal = pending.reduce((sum, roommate) => sum + roommate.share, 0);
+    const record = document.createElement('button');
+    record.type = 'button';
+    record.className = 'bill-record';
+    record.addEventListener('click', () => openBillDetails(bill.id));
+    const main = document.createElement('span');
+    main.className = 'bill-record-main';
+    const title = document.createElement('strong');
+    title.textContent = bill.description;
+    const due = document.createElement('small');
+    due.textContent = `Due ${formatDate(bill.dueDate)}${bill.repeat && bill.repeat !== 'none' ? ` · Repeats ${bill.repeat}` : ''}`;
+    main.append(title, due);
+    const balance = document.createElement('span');
+    balance.className = 'bill-record-balance';
+    const amount = document.createElement('strong');
+    amount.textContent = moneyFormat(pendingTotal);
+    const counts = document.createElement('small');
+    counts.textContent = `${paidCount} paid · ${pending.length} pending`;
+    balance.append(amount, counts);
+    record.append(main, balance);
+    list.append(record);
+  });
+};
+const saveBills = () => {
+  localStorage.setItem(getBillKey(), JSON.stringify(savedBills));
+  renderBillRecords();
+  updateExpenseSummary();
+};
+const openBillDetails = (billId) => {
+  selectedBillId = billId;
+  renderBillDetails();
+  billDetailModal.classList.remove('hidden');
+};
+const renderBillDetails = () => {
+  const bill = savedBills.find((item) => item.id === selectedBillId);
+  if (!bill) {
+    billDetailModal.classList.add('hidden');
+    return;
+  }
+  document.getElementById('billDetailTitle').textContent = bill.description;
+  document.getElementById('billDetailSummary').textContent = `Total ${moneyFormat(bill.total)} · Due ${formatDate(bill.dueDate)}${bill.repeat && bill.repeat !== 'none' ? ` · Repeats ${bill.repeat}` : ''}`;
+  const rows = document.getElementById('billDetailRoommates');
+  rows.replaceChildren();
+  bill.roommates.forEach((roommate) => {
+    const row = document.createElement('div');
+    row.className = 'bill-detail-row';
+    const name = document.createElement('strong');
+    name.textContent = roommate.name;
+    const share = document.createElement('span');
+    share.textContent = moneyFormat(roommate.share);
+    const status = document.createElement('select');
+    status.setAttribute('aria-label', `Payment status for ${roommate.name}`);
+    for (const value of ['Pending', 'Paid']) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      status.append(option);
+    }
+    status.value = roommate.status;
+    status.addEventListener('change', () => {
+      roommate.status = status.value;
+      saveBills();
+      renderBillDetails();
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'quiet-button remove-roommate';
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', () => {
+      if (bill.roommates.length === 1) return showToast('A bill must keep at least one roommate.');
+      bill.roommates = bill.roommates.filter((item) => item.id !== roommate.id);
+      if (bill.splitMode === 'equal') {
+        const shares = splitEqually(bill.total, bill.roommates.length);
+        bill.roommates.forEach((item, index) => { item.share = shares[index]; });
+      }
+      saveBills();
+      renderBillDetails();
+    });
+    row.append(name, share, status, remove);
+    rows.append(row);
+  });
+  const equalMode = bill.splitMode === 'equal';
+  document.getElementById('addBillRoommateShare').readOnly = equalMode;
+  document.getElementById('addBillRoommateShare').required = !equalMode;
+  const newShares = splitEqually(bill.total, bill.roommates.length + 1);
+  document.getElementById('addBillRoommateShare').value = equalMode
+    ? (newShares[newShares.length - 1] || 0).toFixed(2)
+    : '';
+};
 const updateExpenseTotal = () => {
   expenseTotal.textContent = moneyFormat(getTotalExpense(getTagValues(expenseForm)));
 };
@@ -101,6 +333,17 @@ const closeExpenseModal = () => {
   expenseModal.classList.add('hidden');
   expenseForm.reset();
   updateExpenseTotal();
+};
+const closeIncomeModal = () => {
+  incomeModal.classList.add('hidden');
+  incomeForm.reset();
+};
+const closeBillModal = () => {
+  billModal.classList.add('hidden');
+  billForm.reset();
+  document.getElementById('billRepeatField').classList.add('hidden');
+  document.getElementById('billRoommateCount').value = '1';
+  renderBillShareRows([]);
 };
 
 loginForm.addEventListener('submit', (event) => {
@@ -124,7 +367,11 @@ signupForm.addEventListener('submit', (event) => {
   const accounts = getAccounts();
   accounts[email] = password;
   localStorage.setItem('pocketMoneyAccounts', JSON.stringify(accounts));
-  if (email !== demoEmail) localStorage.setItem(`pocketMoneyExpenses:${email}`, '[]');
+  if (email !== demoEmail) {
+    localStorage.setItem(`pocketMoneyExpenses:${email}`, '[]');
+    localStorage.setItem(`pocketMoneyIncomes:${email}`, '[]');
+    localStorage.setItem(`pocketMoneyBills:${email}`, '[]');
+  }
   signupForm.reset();
   setMode('login');
   showToast('Account created. You can now log in.');
@@ -158,7 +405,135 @@ expenseForm.addEventListener('submit', (event) => {
   closeExpenseModal();
   showToast('Expense logged successfully.');
 });
-document.getElementById('quickIncome').addEventListener('click', () => showToast('Income tracker screen is ready.'));
+document.getElementById('quickIncome').addEventListener('click', () => {
+  renderIncomeList();
+  document.getElementById('incomeModalTotal').textContent = moneyFormat(loggedIncomes.reduce((sum, income) => sum + income.amount, 0));
+  incomeModal.classList.remove('hidden');
+  const dateInput = document.getElementById('incomeDate');
+  const today = new Date();
+  dateInput.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  document.getElementById('incomeSource').focus();
+});
+document.getElementById('closeIncome').addEventListener('click', closeIncomeModal);
+document.getElementById('cancelIncome').addEventListener('click', closeIncomeModal);
+incomeForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const amount = Number(incomeForm.elements.amount.value);
+  if (!incomeForm.elements.source.value) return showToast('Choose an income source.');
+  if (!Number.isFinite(amount) || amount <= 0) return showToast('Enter an income amount greater than zero.');
+  if (!incomeForm.elements.date.value) return showToast('Select the date you received this income.');
+  const income = {
+    source: incomeForm.elements.source.value,
+    amount,
+    date: incomeForm.elements.date.value,
+    label: incomeForm.elements.label.value.trim()
+  };
+  loggedIncomes.unshift(income);
+  localStorage.setItem(getIncomeKey(), JSON.stringify(loggedIncomes));
+  activityPage = 0;
+  renderIncomeList();
+  renderActivityPage();
+  updateExpenseSummary();
+  document.getElementById('incomeModalTotal').textContent = moneyFormat(loggedIncomes.reduce((sum, item) => sum + item.amount, 0));
+  closeIncomeModal();
+  showToast('Income saved successfully.');
+});
+document.getElementById('quickBillSplitter').addEventListener('click', () => {
+  billForm.reset();
+  document.getElementById('billRoommateCount').value = '1';
+  document.getElementById('billRepeatField').classList.add('hidden');
+  renderBillShareRows([]);
+  renderBillRecords();
+  billModal.classList.remove('hidden');
+  document.getElementById('billDescription').focus();
+});
+document.getElementById('closeBill').addEventListener('click', closeBillModal);
+document.getElementById('cancelBill').addEventListener('click', closeBillModal);
+document.getElementById('billDueDate').addEventListener('change', (event) => {
+  document.getElementById('billRepeatField').classList.toggle('hidden', !event.target.value);
+});
+document.getElementById('billRoommateCount').addEventListener('input', (event) => {
+  const count = Number(event.target.value);
+  if (!Number.isInteger(count) || count < 1 || count > 50) return;
+  renderBillShareRows();
+});
+document.getElementById('billSplitMode').addEventListener('change', () => renderBillShareRows());
+billForm.elements.total.addEventListener('input', () => renderBillShareRows());
+billForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const description = billForm.elements.description.value.trim();
+  const total = Number(billForm.elements.total.value);
+  const dueDate = billForm.elements.dueDate.value;
+  const roommateCount = Number(billForm.elements.roommateCount.value);
+  const splitMode = billForm.elements.splitMode.value;
+  if (!description) return showToast('Enter a bill description.');
+  if (!Number.isFinite(total) || total <= 0) return showToast('Enter a bill amount greater than zero.');
+  if (!dueDate) return showToast('Select a bill due date.');
+  if (!Number.isInteger(roommateCount) || roommateCount < 1 || roommateCount > 50) return showToast('Enter a roommate count between 1 and 50.');
+  const rows = [...document.querySelectorAll('#billShareRows .bill-share-row')];
+  if (rows.length !== roommateCount) return showToast('Check the roommate count and try again.');
+  const roommates = rows.map((row) => ({
+    id: makeId(),
+    name: row.querySelector('[name="roommateName"]').value.trim(),
+    share: Number(row.querySelector('[name="roommateShare"]').value),
+    status: row.querySelector('[name="roommateStatus"]').value
+  }));
+  if (roommates.some((roommate) => !roommate.name)) return showToast('Enter a name for each roommate.');
+  if (roommates.some((roommate) => !Number.isFinite(roommate.share) || roommate.share <= 0)) return showToast('Each roommate share must be greater than zero.');
+  if (splitMode === 'manual' && roommates.reduce((sum, roommate) => sum + toCents(roommate.share), 0) !== toCents(total)) {
+    return showToast('Manual roommate shares must add up to the total bill amount.');
+  }
+  if (splitMode === 'equal' && toCents(total) < roommateCount) {
+    return showToast('The total bill must provide at least ₱0.01 for each roommate.');
+  }
+  const bill = {
+    id: makeId(),
+    description,
+    total,
+    dueDate,
+    repeat: billForm.elements.repeat.value,
+    splitMode,
+    roommates
+  };
+  savedBills.unshift(bill);
+  saveBills();
+  billForm.reset();
+  document.getElementById('billRoommateCount').value = '1';
+  document.getElementById('billRepeatField').classList.add('hidden');
+  renderBillShareRows([]);
+  showToast('Bill saved successfully.');
+});
+document.getElementById('closeBillDetails').addEventListener('click', () => billDetailModal.classList.add('hidden'));
+document.getElementById('addBillRoommate').addEventListener('click', () => {
+  const bill = savedBills.find((item) => item.id === selectedBillId);
+  if (!bill) return;
+  const nameInput = document.getElementById('addBillRoommateName');
+  const shareInput = document.getElementById('addBillRoommateShare');
+  const name = nameInput.value.trim();
+  const share = Number(shareInput.value);
+  if (!name) return showToast('Enter the roommate name.');
+  if (bill.splitMode === 'manual') {
+    const assigned = bill.roommates.reduce((sum, roommate) => sum + toCents(roommate.share), 0);
+    if (!Number.isFinite(share) || share <= 0 || assigned + toCents(share) > toCents(bill.total)) {
+      return showToast('Enter a share that fits within the remaining bill amount.');
+    }
+    bill.roommates.push({ id: makeId(), name, share, status: 'Pending' });
+  } else {
+    if (toCents(bill.total) < bill.roommates.length + 1) {
+      return showToast('The total bill must provide at least ₱0.01 for each roommate.');
+    }
+    bill.roommates.push({ id: makeId(), name, share: 0, status: 'Pending' });
+    const shares = splitEqually(bill.total, bill.roommates.length);
+    bill.roommates.forEach((roommate, index) => { roommate.share = shares[index]; });
+  }
+  saveBills();
+  renderBillDetails();
+  document.getElementById('addBillRoommateForm').reset();
+});
+document.getElementById('addBillRoommateForm').addEventListener('submit', (event) => {
+  event.preventDefault();
+  document.getElementById('addBillRoommate').click();
+});
 document.getElementById('viewReports').addEventListener('click', () => showToast('Reports are being prepared for this cycle.'));
 document.getElementById('notificationButton').addEventListener('click', () => {
   notificationIndex = (notificationIndex + 1) % dashboardNotifications.length;

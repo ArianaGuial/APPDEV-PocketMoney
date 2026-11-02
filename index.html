@@ -77,19 +77,20 @@
       <div class="dashboard-content dashboard-wide">
         <div class="dashboard-header"><div><p class="eyebrow">YOUR OVERVIEW</p><h2>Good morning, <span id="userName">there</span>.</h2></div><div class="avatar" id="userAvatar">JD</div></div>
         <div class="summary-grid">
-          <article class="summary-card"><span class="summary-label">Total expenses</span><strong id="totalExpenses">₱1,234.56</strong><span class="summary-meta coral-text">This cycle</span></article>
-          <article class="summary-card"><span class="summary-label">Total income</span><strong id="totalIncome">₱3,715.36</strong><span class="summary-meta green-text">All sources</span></article>
-          <article class="summary-card"><span class="summary-label">Remaining allowance</span><strong id="remainingAllowance">₱2,480.80</strong><span class="summary-meta green-text">After expenses</span></article>
-          <article class="summary-card"><span class="summary-label">Pending roommate bills</span><strong id="pendingBills">₱120.00</strong><span class="summary-meta yellow-text">Needs attention</span></article>
+          <article class="summary-card"><span class="summary-label">Total expenses</span><strong id="totalExpenses">₱0.00</strong><span class="summary-meta coral-text">This cycle</span></article>
+          <article class="summary-card"><span class="summary-label">Total income</span><strong id="totalIncome">₱0.00</strong><span class="summary-meta green-text">All sources</span></article>
+          <article class="summary-card"><span class="summary-label">Remaining allowance</span><strong id="remainingAllowance">₱0.00</strong><span class="summary-meta green-text">After expenses</span></article>
+          <article class="summary-card"><span class="summary-label">Pending roommate bills</span><strong id="pendingBills">₱0.00</strong><span class="summary-meta yellow-text">Needs attention</span></article>
         </div>
         <div class="dashboard-actions">
           <button class="action-button action-expense" id="quickExpense"><span>+</span><strong>Quick add expense</strong><small>Log a new expense</small></button>
           <button class="action-button action-income" id="quickIncome"><span>↗</span><strong>Quick add income</strong><small>Record money in</small></button>
+          <button class="action-button action-bill" id="quickBillSplitter"><span>÷</span><strong>Add bill splitter</strong><small>Share a bill with roommates</small></button>
           <button class="action-button action-reports" id="viewReports"><span>▥</span><strong>View reports</strong><small>Explore your trends</small></button>
         </div>
         <div class="section-title"><h3>Recent activity</h3><span class="cycle-label">Current cycle</span></div>
         <div class="activity-list" id="activityList"></div>
-        <div class="pagination"><button id="previousPage" class="page-button" disabled>← Previous</button><span id="pageIndicator">Page 1 of 2</span><button id="nextPage" class="page-button">Next →</button></div>
+        <div class="pagination"><button id="previousPage" class="page-button" disabled>← Previous</button><span id="pageIndicator">Page 1 of 1</span><button id="nextPage" class="page-button" disabled>Next →</button></div>
       </div>
     </section>
 
@@ -112,6 +113,87 @@
           </div>
           <div class="expense-total"><span>Total expense</span><strong id="expenseTotal">₱0.00</strong></div>
           <div class="expense-actions"><button class="quiet-button" id="cancelExpense" type="button">Cancel</button><button class="primary-button" type="submit">Save expense log <span aria-hidden="true">↗</span></button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="expense-modal hidden" id="incomeModal" role="dialog" aria-modal="true" aria-labelledby="incomeTitle">
+      <div class="expense-panel income-panel">
+        <div class="expense-heading"><div><p class="eyebrow">INCOME TRACKING</p><h2 id="incomeTitle">Record your income.</h2><p>Add a source and keep track of the money you receive.</p></div><button class="close-button" id="closeIncome" type="button" aria-label="Close income form">×</button></div>
+        <form id="incomeForm" class="expense-form">
+          <div class="expense-form-grid">
+            <label>Income source
+              <select id="incomeSource" name="source" required>
+                <option value="" selected disabled>Select a source</option>
+                <option value="Part-time">Part-time</option>
+                <option value="Allowance">Allowance</option>
+                <option value="Freelance">Freelance</option>
+                <option value="Scholarship">Scholarship</option>
+                <option value="Salary">Salary</option>
+                <option value="Gift">Gift</option>
+                <option value="Other">Other</option>
+              </select>
+            </label>
+            <label>Amount<input name="amount" type="number" min="0.01" step="0.01" placeholder="0.00" required></label>
+            <label>Date received<input id="incomeDate" name="date" type="date" required></label>
+            <label>Label<input name="label" type="text" maxlength="80" placeholder="Custom label or description"></label>
+          </div>
+          <div class="income-list-section">
+            <div class="income-list-heading"><h3>Saved income</h3><span>Total income</span><strong id="incomeModalTotal">₱0.00</strong></div>
+            <ul class="income-list" id="incomeList"></ul>
+          </div>
+          <div class="expense-actions"><button class="quiet-button" id="cancelIncome" type="button">Cancel</button><button class="primary-button" type="submit">Save income <span aria-hidden="true">↗</span></button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="expense-modal hidden" id="billModal" role="dialog" aria-modal="true" aria-labelledby="billTitle">
+      <div class="expense-panel bill-panel">
+        <div class="expense-heading"><div><p class="eyebrow">ROOMMATE BILLS</p><h2 id="billTitle">Split a bill.</h2><p>Configure a bill, set each roommate's share, and track payments.</p></div><button class="close-button" id="closeBill" type="button" aria-label="Close bill splitter">×</button></div>
+        <form id="billForm" class="expense-form">
+          <h3 class="bill-section-heading">Bill configuration</h3>
+          <div class="expense-form-grid">
+            <label>Bill description<input id="billDescription" name="description" type="text" maxlength="80" placeholder="e.g. Internet bill" required></label>
+            <label>Total amount<input name="total" type="number" min="0.01" step="0.01" placeholder="0.00" required></label>
+            <label>Due date<input id="billDueDate" name="dueDate" type="date" required></label>
+            <label>Roommate count<input id="billRoommateCount" name="roommateCount" type="number" min="1" max="50" step="1" value="1" required></label>
+            <label id="billRepeatField" class="hidden">Repeats
+              <select name="repeat">
+                <option value="none">Does not repeat</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+            </label>
+            <label>Share method
+              <select id="billSplitMode" name="splitMode">
+                <option value="equal">Divide equally</option>
+                <option value="manual">Enter shares manually</option>
+              </select>
+            </label>
+          </div>
+          <div class="bill-share-section">
+            <h3 class="bill-section-heading">Roommate share configuration</h3>
+            <div class="bill-share-header"><span>Roommate name</span><span>Share</span><span>Status</span></div>
+            <div id="billShareRows" class="bill-share-rows"></div>
+          </div>
+          <div class="expense-actions"><button class="quiet-button" id="cancelBill" type="button">Cancel</button><button class="primary-button" type="submit">Save bill <span aria-hidden="true">↗</span></button></div>
+        </form>
+        <section class="bill-records-section">
+          <h3 class="bill-section-heading">Saved bills</h3>
+          <div id="billRecords" class="bill-records"></div>
+        </section>
+      </div>
+    </div>
+
+    <div class="expense-modal hidden" id="billDetailModal" role="dialog" aria-modal="true" aria-labelledby="billDetailTitle">
+      <div class="expense-panel bill-detail-panel">
+        <div class="expense-heading"><div><p class="eyebrow">BILL DETAILS</p><h2 id="billDetailTitle"></h2><p id="billDetailSummary"></p></div><button class="close-button" id="closeBillDetails" type="button" aria-label="Close bill details">×</button></div>
+        <div class="bill-detail-header"><span>Roommate</span><span>Share</span><span>Status</span><span></span></div>
+        <div id="billDetailRoommates" class="bill-detail-roommates"></div>
+        <form id="addBillRoommateForm" class="add-bill-roommate-form">
+          <label>Roommate name<input id="addBillRoommateName" name="name" type="text" maxlength="60" placeholder="Roommate name" required></label>
+          <label>Share<input id="addBillRoommateShare" name="share" type="number" min="0.01" step="0.01" placeholder="0.00"></label>
+          <button class="primary-button" id="addBillRoommate" type="button">Add roommate</button>
         </form>
       </div>
     </div>
