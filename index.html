@@ -82,6 +82,19 @@
           <article class="summary-card"><span class="summary-label">Remaining allowance</span><strong id="remainingAllowance">₱0.00</strong><span class="summary-meta green-text">After expenses</span></article>
           <article class="summary-card"><span class="summary-label">Pending roommate bills</span><strong id="pendingBills">₱0.00</strong><span class="summary-meta yellow-text">Needs attention</span></article>
         </div>
+        <section class="allowance-card" aria-labelledby="allowanceCycleTitle">
+          <div class="allowance-card-heading">
+            <div><p class="eyebrow">YOUR BUDGET PLAN</p><h3 id="allowanceCycleTitle">Allowance cycle</h3></div>
+            <button type="button" class="secondary-button" id="configureCycle">Set up cycle</button>
+          </div>
+          <p class="allowance-cycle-summary" id="cycleSummary">Set an allowance cycle to see your spending budget.</p>
+          <div class="allowance-metrics">
+            <div><span>Total allowance</span><strong id="cycleAllowance">₱0.00</strong></div>
+            <div><span>Spending limit per cycle</span><strong id="cycleSpendingLimit">₱0.00</strong></div>
+            <div><span>Remaining after limit</span><strong id="cyclePlannedRemaining">₱0.00</strong></div>
+          </div>
+          <p class="allowance-cycle-dates" id="cycleDates"></p>
+        </section>
         <div class="dashboard-actions">
           <button class="action-button action-expense" id="quickExpense"><span>+</span><strong>Quick add expense</strong><small>Log a new expense</small></button>
           <button class="action-button action-income" id="quickIncome"><span>↗</span><strong>Quick add income</strong><small>Record money in</small></button>
@@ -93,6 +106,44 @@
         <div class="pagination"><button id="previousPage" class="page-button" disabled>← Previous</button><span id="pageIndicator">Page 1 of 1</span><button id="nextPage" class="page-button" disabled>Next →</button></div>
       </div>
     </section>
+
+    <div class="expense-modal hidden" id="cycleModal" role="dialog" aria-modal="true" aria-labelledby="cycleTitle">
+      <div class="expense-panel cycle-panel">
+        <div class="expense-heading"><div><p class="eyebrow">BUDGET SETUP</p><h2 id="cycleTitle">Plan your allowance.</h2><p>Choose your allowance period and a spending limit that fits inside it.</p></div><button class="close-button" id="closeCycle" type="button" aria-label="Close allowance cycle setup">×</button></div>
+        <form id="cycleForm" class="expense-form">
+          <h3 class="bill-section-heading">Allowance cycle</h3>
+          <div class="expense-form-grid">
+            <label>Allowance amount<input id="cycleAllowanceInput" name="allowance" type="number" min="0.01" step="0.01" placeholder="0.00" required></label>
+            <label>Cycle type
+              <select id="cycleType" name="cycleType">
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+            </label>
+            <label>Date received<input id="cycleStartDate" name="startDate" type="date" required></label>
+            <label>End date<input id="cycleEndDate" name="endDate" type="date" readonly aria-describedby="cycleEndHint"></label>
+          </div>
+          <small class="field-hint" id="cycleEndHint">Calculated automatically: one week or one month after the date received.</small>
+          <h3 class="bill-section-heading">Spending limit</h3>
+          <div class="expense-form-grid">
+            <label>Limit type
+              <select id="cycleLimitType" name="limitType">
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+            </label>
+            <label>Limit amount<input id="cycleLimitAmount" name="limitAmount" type="number" min="0.01" step="0.01" placeholder="0.00" required></label>
+          </div>
+          <div class="cycle-preview" aria-live="polite">
+            <div><span>Spending limit for this cycle</span><strong id="cyclePreviewLimit">₱0.00</strong></div>
+            <div><span>Remaining after limit</span><strong id="cyclePreviewRemaining">₱0.00</strong></div>
+          </div>
+          <p class="cycle-validation" id="cycleValidation" role="status"></p>
+          <div class="expense-actions"><button class="quiet-button" id="cancelCycle" type="button">Cancel</button><button class="primary-button" type="submit">Save cycle <span aria-hidden="true">↗</span></button></div>
+        </form>
+      </div>
+    </div>
 
     <div class="expense-modal hidden" id="expenseModal" role="dialog" aria-modal="true" aria-labelledby="expenseTitle">
       <div class="expense-panel">

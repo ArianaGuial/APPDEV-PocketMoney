@@ -77,3 +77,29 @@ button { cursor: pointer; }
   .add-bill-roommate-form { grid-template-columns: 1fr 1fr; }
   .add-bill-roommate-form label:first-child { grid-column: 1 / -1; }
 }
+.allowance-card { margin-top: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: #f7faf6; }
+.allowance-card-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.allowance-card-heading .eyebrow { margin-bottom: 6px; }
+.allowance-card-heading h3 { margin: 0; font: 600 21px Fraunces, serif; }
+.secondary-button { padding: 10px 14px; border: 1px solid #c9d9cc; border-radius: 7px; color: var(--green); background: white; font-size: 11px; font-weight: 700; }
+.secondary-button:hover { border-color: var(--green); background: #eef3ed; }
+.allowance-cycle-summary { margin: 12px 0 16px; color: var(--muted); font-size: 12px; text-transform: capitalize; }
+.allowance-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.allowance-metrics div { display: grid; gap: 6px; }
+.allowance-metrics span { color: var(--muted); font-size: 10px; }
+.allowance-metrics strong { color: var(--green); font: 600 20px Fraunces, serif; }
+.allowance-cycle-dates { margin: 14px 0 0; color: var(--muted); font-size: 10px; }
+.cycle-panel { width: min(660px, 100%); }
+.cycle-panel .bill-section-heading { margin-top: 8px; }
+.cycle-panel .field-hint { display: block; margin-top: 8px; color: var(--muted); font-size: 10px; }
+.cycle-preview { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 20px; padding: 14px; border-radius: 8px; background: #eef3ed; }
+.cycle-preview div { display: grid; gap: 6px; }
+.cycle-preview span { color: var(--muted); font-size: 11px; }
+.cycle-preview strong { color: var(--green); font: 600 20px Fraunces, serif; }
+.cycle-validation { min-height: 16px; margin: 10px 0 0; color: #b94a3b; font-size: 11px; }
+@media (max-width: 520px) {
+  .allowance-card { padding: 16px; }
+  .allowance-metrics { grid-template-columns: 1fr; }
+  .allowance-metrics strong { font-size: 18px; }
+  .cycle-preview { grid-template-columns: 1fr; }
+}

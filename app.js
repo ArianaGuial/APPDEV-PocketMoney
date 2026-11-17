@@ -14,6 +14,7 @@ let currentEmail = '';
 let loggedExpenses = [];
 let loggedIncomes = [];
 let savedBills = [];
+let savedCycle = null;
 let selectedBillId = null;
 const dashboardNotifications = [
   'Unable to load dashboard data. Please check your connection and try again.',
@@ -38,9 +39,42 @@ const getIncomeKey = () => `pocketMoneyIncomes:${currentEmail}`;
 const getLoggedIncomes = () => JSON.parse(localStorage.getItem(getIncomeKey()) || '[]');
 const getBillKey = () => `pocketMoneyBills:${currentEmail}`;
 const getSavedBills = () => JSON.parse(localStorage.getItem(getBillKey()) || '[]');
+const getCycleKey = () => `pocketMoneyAllowanceCycle:${currentEmail}`;
+const getSavedCycle = () => JSON.parse(localStorage.getItem(getCycleKey()) || 'null');
 const getTagValues = (form) => ['bills', 'food', 'transportation', 'entertainment', 'school', 'emergency'].map((name) => Number(form.elements[name].value));
 const getTotalExpense = (values) => values.reduce((total, value) => total + value, 0);
 const toCents = (amount) => Math.round(amount * 100);
+const formatInputDate = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const addMonthsToDate = (value, months) => {
+  const [year, month, day] = value.split('-').map(Number);
+  const targetMonth = new Date(year, month - 1 + months, 1);
+  const lastDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth() + 1, 0).getDate();
+  return formatInputDate(new Date(targetMonth.getFullYear(), targetMonth.getMonth(), Math.min(day, lastDay)));
+};
+const getCycleEndDate = (startDate, cycleType) => {
+  if (!startDate) return '';
+  if (cycleType === 'weekly') {
+    const date = new Date(`${startDate}T00:00:00`);
+    date.setDate(date.getDate() + 7);
+    return formatInputDate(date);
+  }
+  return addMonthsToDate(startDate, 1);
+};
+const getCycleDurationDays = (startDate, endDate) => {
+  const toUtcDay = (value) => {
+    const [year, month, day] = value.split('-').map(Number);
+    return Date.UTC(year, month - 1, day) / 86400000;
+  };
+  return toUtcDay(endDate) - toUtcDay(startDate);
+};
+const getCycleLimitTotal = (cycle) => {
+  const duration = getCycleDurationDays(cycle.startDate, cycle.endDate);
+  if (cycle.limitType === 'daily') return toCents(cycle.limitAmount * duration) / 100;
+  if (cycle.limitType === 'weekly') return toCents(cycle.limitAmount * duration / 7) / 100;
+  const [year, month] = cycle.startDate.split('-').map(Number);
+  const daysInStartMonth = new Date(year, month, 0).getDate();
+  return toCents(cycle.limitAmount * duration / daysInStartMonth) / 100;
+};
 const splitEqually = (total, count) => {
   const cents = toCents(total);
   const share = Math.floor(cents / count);
@@ -68,6 +102,7 @@ const showDashboard = (email) => {
   loggedExpenses = getLoggedExpenses();
   loggedIncomes = getLoggedIncomes();
   savedBills = getSavedBills();
+  savedCycle = getSavedCycle();
   const name = email.split('@')[0].split(/[._-]/)[0];
   const displayName = name.charAt(0).toUpperCase() + name.slice(1);
   document.getElementById('userName').textContent = displayName;
@@ -76,6 +111,7 @@ const showDashboard = (email) => {
   dashboardScreen.classList.remove('hidden');
   activityPage = 0;
   renderActivityPage();
+  renderAllowanceCycle();
   updateExpenseSummary();
   notificationIndex = 1;
   showToast('Welcome! Start by logging your first expense or income.');
@@ -134,10 +170,57 @@ const updateExpenseSummary = () => {
   const allowance = loggedExpenses.reduce((sum, expense) => sum + expense.money, 0);
   const incomeTotal = loggedIncomes.reduce((sum, income) => sum + income.amount, 0);
   const pendingBillTotal = savedBills.reduce((sum, bill) => sum + bill.roommates.filter((roommate) => roommate.status === 'Pending').reduce((roommateSum, roommate) => roommateSum + roommate.share, 0), 0);
+  const cycleSpent = savedCycle
+    ? loggedExpenses.filter((expense) => expense.date && expense.date >= savedCycle.startDate && expense.date < savedCycle.endDate).reduce((sum, expense) => sum + expense.total, 0)
+    : total;
   document.getElementById('totalExpenses').textContent = moneyFormat(total);
   document.getElementById('totalIncome').textContent = moneyFormat(incomeTotal);
-  document.getElementById('remainingAllowance').textContent = moneyFormat(Math.max(0, allowance - total));
+  document.getElementById('remainingAllowance').textContent = moneyFormat(Math.max(0, (savedCycle ? savedCycle.allowance : allowance) - cycleSpent));
   document.getElementById('pendingBills').textContent = moneyFormat(pendingBillTotal);
+};
+
+const cycleModal = document.getElementById('cycleModal');
+const cycleForm = document.getElementById('cycleForm');
+const updateCyclePreview = () => {
+  const allowance = Number(cycleForm.elements.allowance.value);
+  const limitAmount = Number(cycleForm.elements.limitAmount.value);
+  const startDate = cycleForm.elements.startDate.value;
+  const endDate = getCycleEndDate(startDate, cycleForm.elements.cycleType.value);
+  const endDateInput = document.getElementById('cycleEndDate');
+  endDateInput.value = endDate;
+  const cycle = { startDate, endDate, limitType: cycleForm.elements.limitType.value, limitAmount };
+  const cycleLimit = startDate && endDate && Number.isFinite(limitAmount) ? getCycleLimitTotal(cycle) : 0;
+  const remaining = Number.isFinite(allowance) ? allowance - cycleLimit : 0;
+  document.getElementById('cyclePreviewLimit').textContent = moneyFormat(cycleLimit);
+  document.getElementById('cyclePreviewRemaining').textContent = moneyFormat(Math.max(0, remaining));
+  const validation = document.getElementById('cycleValidation');
+  validation.textContent = '';
+  if (allowance > 0 && limitAmount > allowance) {
+    validation.textContent = 'The spending limit amount cannot be greater than the allowance.';
+  } else if (allowance > 0 && cycleLimit > allowance) {
+    validation.textContent = 'The spending limit for this cycle cannot be greater than the allowance.';
+  }
+};
+const renderAllowanceCycle = () => {
+  const summary = document.getElementById('cycleSummary');
+  const dates = document.getElementById('cycleDates');
+  const button = document.getElementById('configureCycle');
+  if (!savedCycle) {
+    summary.textContent = 'Set an allowance cycle to see your spending budget.';
+    dates.textContent = '';
+    document.getElementById('cycleAllowance').textContent = moneyFormat(0);
+    document.getElementById('cycleSpendingLimit').textContent = moneyFormat(0);
+    document.getElementById('cyclePlannedRemaining').textContent = moneyFormat(0);
+    button.textContent = 'Set up cycle';
+    return;
+  }
+  const cycleLimit = getCycleLimitTotal(savedCycle);
+  summary.textContent = `${savedCycle.cycleType === 'weekly' ? 'Weekly' : 'Monthly'} allowance · ${savedCycle.limitType} spending limit`;
+  dates.textContent = `${formatDate(savedCycle.startDate)} – ${formatDate(savedCycle.endDate)} · End date is the next cycle boundary`;
+  document.getElementById('cycleAllowance').textContent = moneyFormat(savedCycle.allowance);
+  document.getElementById('cycleSpendingLimit').textContent = moneyFormat(cycleLimit);
+  document.getElementById('cyclePlannedRemaining').textContent = moneyFormat(Math.max(0, savedCycle.allowance - cycleLimit));
+  button.textContent = 'Edit cycle';
 };
 
 const expenseModal = document.getElementById('expenseModal');
@@ -345,6 +428,21 @@ const closeBillModal = () => {
   document.getElementById('billRoommateCount').value = '1';
   renderBillShareRows([]);
 };
+const openCycleModal = () => {
+  cycleForm.reset();
+  cycleForm.elements.allowance.value = savedCycle ? savedCycle.allowance : '';
+  cycleForm.elements.cycleType.value = savedCycle ? savedCycle.cycleType : 'weekly';
+  cycleForm.elements.startDate.value = savedCycle ? savedCycle.startDate : formatInputDate(new Date());
+  cycleForm.elements.limitType.value = savedCycle ? savedCycle.limitType : 'daily';
+  cycleForm.elements.limitAmount.value = savedCycle ? savedCycle.limitAmount : '';
+  updateCyclePreview();
+  cycleModal.classList.remove('hidden');
+  document.getElementById('cycleAllowanceInput').focus();
+};
+const closeCycleModal = () => {
+  cycleModal.classList.add('hidden');
+  cycleForm.reset();
+};
 
 loginForm.addEventListener('submit', (event) => {
   event.preventDefault();
@@ -383,6 +481,40 @@ document.getElementById('quickExpense').addEventListener('click', () => {
   expenseModal.classList.remove('hidden');
   document.getElementById('totalMoney').focus();
 });
+document.getElementById('configureCycle').addEventListener('click', openCycleModal);
+document.getElementById('closeCycle').addEventListener('click', closeCycleModal);
+document.getElementById('cancelCycle').addEventListener('click', closeCycleModal);
+cycleForm.addEventListener('input', updateCyclePreview);
+cycleForm.addEventListener('change', updateCyclePreview);
+cycleForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const allowance = Number(cycleForm.elements.allowance.value);
+  const limitAmount = Number(cycleForm.elements.limitAmount.value);
+  const cycleType = cycleForm.elements.cycleType.value;
+  const startDate = cycleForm.elements.startDate.value;
+  const endDate = getCycleEndDate(startDate, cycleType);
+  if (!Number.isFinite(allowance) || allowance <= 0) return showToast('Enter an allowance greater than zero.');
+  if (!Number.isFinite(limitAmount) || limitAmount <= 0) return showToast('Enter a spending limit greater than zero.');
+  if (!startDate || !endDate) return showToast('Select the date you received the allowance.');
+  if (toCents(limitAmount) > toCents(allowance)) return showToast('The spending limit amount cannot be greater than the allowance.');
+  const cycle = {
+    allowance,
+    cycleType,
+    startDate,
+    endDate,
+    limitType: cycleForm.elements.limitType.value,
+    limitAmount
+  };
+  if (toCents(getCycleLimitTotal(cycle)) > toCents(allowance)) {
+    return showToast('The spending limit for this cycle cannot be greater than the allowance.');
+  }
+  savedCycle = cycle;
+  localStorage.setItem(getCycleKey(), JSON.stringify(savedCycle));
+  renderAllowanceCycle();
+  updateExpenseSummary();
+  closeCycleModal();
+  showToast('Allowance cycle saved successfully.');
+});
 document.getElementById('closeExpense').addEventListener('click', closeExpenseModal);
 document.getElementById('cancelExpense').addEventListener('click', closeExpenseModal);
 expenseForm.addEventListener('input', updateExpenseTotal);
@@ -393,11 +525,17 @@ expenseForm.addEventListener('submit', (event) => {
   const total = getTotalExpense(values);
   if (money < 0) return showToast('Expense amount cannot be negative.');
   if (values.some((value) => value < 0)) return showToast('Tag values cannot be negative.');
+  if (!values.every(Number.isFinite)) return showToast('Enter a valid amount for each expense tag.');
   if (!Number.isFinite(money) || money === 0) return showToast('Total money is required.');
   if (total > money) return showToast('Warning: You have exceeded your daily limit!');
+  const date = formatInputDate(new Date());
+  if (savedCycle && date >= savedCycle.startDate && date < savedCycle.endDate) {
+    const spent = loggedExpenses.filter((expense) => expense.date && expense.date >= savedCycle.startDate && expense.date < savedCycle.endDate).reduce((sum, expense) => sum + expense.total, 0);
+    if (toCents(spent + total) > toCents(savedCycle.allowance)) return showToast('This expense would exceed your allowance for the current cycle.');
+  }
   const names = ['bills', 'food', 'transportation', 'entertainment', 'school', 'emergency'];
   const tags = Object.fromEntries(names.map((name, index) => [name, values[index]]));
-  loggedExpenses.unshift({ period: expenseForm.elements.period.value, money, total, tags });
+  loggedExpenses.unshift({ period: expenseForm.elements.period.value, money, total, tags, date });
   localStorage.setItem(getExpenseKey(), JSON.stringify(loggedExpenses));
   activityPage = 0;
   renderActivityPage();

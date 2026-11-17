@@ -11,6 +11,6 @@ app.get('/', (request, response) => {
   response.sendFile(path.join(publicDirectory, 'index.html'));
 });
 
-app.listen(port, () => {
+app.listen(port, "0.0.0.0", () => {
   console.log(`PocketMoney is running at http://localhost:${port}`);
 });
