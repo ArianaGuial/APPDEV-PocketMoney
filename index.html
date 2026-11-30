@@ -76,16 +76,9 @@
       <nav class="dashboard-nav"><div class="mobile-brand"><div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div><span>PocketMoney</span></div><div class="dashboard-nav-actions"><button id="notificationButton" class="icon-button" aria-label="Show notifications">!</button><button id="logoutButton" class="quiet-button">Log out</button></div></nav>
       <div class="dashboard-content dashboard-wide">
         <div class="dashboard-header"><div><p class="eyebrow">YOUR OVERVIEW</p><h2>Good morning, <span id="userName">there</span>.</h2></div><div class="avatar" id="userAvatar">JD</div></div>
-        <div class="summary-grid">
-          <article class="summary-card"><span class="summary-label">Total expenses</span><strong id="totalExpenses">₱0.00</strong><span class="summary-meta coral-text">This cycle</span></article>
-          <article class="summary-card"><span class="summary-label">Total income</span><strong id="totalIncome">₱0.00</strong><span class="summary-meta green-text">All sources</span></article>
-          <article class="summary-card"><span class="summary-label">Remaining allowance</span><strong id="remainingAllowance">₱0.00</strong><span class="summary-meta green-text">After expenses</span></article>
-          <article class="summary-card"><span class="summary-label">Pending roommate bills</span><strong id="pendingBills">₱0.00</strong><span class="summary-meta yellow-text">Needs attention</span></article>
-        </div>
         <section class="allowance-card" aria-labelledby="allowanceCycleTitle">
           <div class="allowance-card-heading">
-            <div><p class="eyebrow">YOUR BUDGET PLAN</p><h3 id="allowanceCycleTitle">Allowance cycle</h3></div>
-            <button type="button" class="secondary-button" id="configureCycle">Set up cycle</button>
+            <div><h3 id="allowanceCycleTitle">Allowance cycle</h3></div>
           </div>
           <p class="allowance-cycle-summary" id="cycleSummary">Set an allowance cycle to see your spending budget.</p>
           <div class="allowance-metrics">
@@ -93,13 +86,20 @@
             <div><span>Spending limit per cycle</span><strong id="cycleSpendingLimit">₱0.00</strong></div>
             <div><span>Remaining after limit</span><strong id="cyclePlannedRemaining">₱0.00</strong></div>
           </div>
+          <p class="allowance-daily-status hidden" id="dailyLimitStatus" aria-live="polite"></p>
           <p class="allowance-cycle-dates" id="cycleDates"></p>
         </section>
+        <div class="summary-grid">
+          <article class="summary-card"><span class="summary-label">Total expenses</span><strong id="totalExpenses">₱0.00</strong><span class="summary-meta coral-text" id="totalExpensesMeta">This cycle</span></article>
+          <article class="summary-card"><span class="summary-label">Total income</span><strong id="totalIncome">₱0.00</strong><span class="summary-meta green-text">All sources</span></article>
+          <article class="summary-card"><span class="summary-label">Remaining allowance</span><strong id="remainingAllowance">₱0.00</strong><span class="summary-meta green-text">After expenses</span></article>
+          <article class="summary-card"><span class="summary-label">Pending roommate bills</span><strong id="pendingBills">₱0.00</strong><span class="summary-meta yellow-text">Needs attention</span></article>
+        </div>
         <div class="dashboard-actions">
           <button class="action-button action-expense" id="quickExpense"><span>+</span><strong>Quick add expense</strong><small>Log a new expense</small></button>
           <button class="action-button action-income" id="quickIncome"><span>↗</span><strong>Quick add income</strong><small>Record money in</small></button>
           <button class="action-button action-bill" id="quickBillSplitter"><span>÷</span><strong>Add bill splitter</strong><small>Share a bill with roommates</small></button>
-          <button class="action-button action-reports" id="viewReports"><span>▥</span><strong>View reports</strong><small>Explore your trends</small></button>
+          <button class="action-button action-cycle" id="editCycle"><span>↻</span><strong>Edit cycle</strong><small>Update your allowance</small></button>
         </div>
         <div class="section-title"><h3>Recent activity</h3><span class="cycle-label">Current cycle</span></div>
         <div class="activity-list" id="activityList"></div>
@@ -135,6 +135,7 @@
             </label>
             <label>Limit amount<input id="cycleLimitAmount" name="limitAmount" type="number" min="0.01" step="0.01" placeholder="0.00" required></label>
           </div>
+          <small class="field-hint">Limits are checked each time you log an expense: daily against today, weekly against each 7-day week of the cycle, monthly against the whole cycle.</small>
           <div class="cycle-preview" aria-live="polite">
             <div><span>Spending limit for this cycle</span><strong id="cyclePreviewLimit">₱0.00</strong></div>
             <div><span>Remaining after limit</span><strong id="cyclePreviewRemaining">₱0.00</strong></div>
@@ -147,13 +148,20 @@
 
     <div class="expense-modal hidden" id="expenseModal" role="dialog" aria-modal="true" aria-labelledby="expenseTitle">
       <div class="expense-panel">
-        <div class="expense-heading"><div><p class="eyebrow">EXPENSE LOGGING</p><h2 id="expenseTitle">Log your spending.</h2><p>Set your money for the period and tag where it goes.</p></div><button class="close-button" id="closeExpense" type="button" aria-label="Close expense logging">×</button></div>
+        <div class="expense-heading"><div><p class="eyebrow">EXPENSE LOGGING</p><h2 id="expenseTitle">Log your spending.</h2><p>Tag where your allowance goes. Each entry is checked against your cycle and spending limit.</p></div><button class="close-button" id="closeExpense" type="button" aria-label="Close expense logging">×</button></div>
         <form id="expenseForm" class="expense-form">
-          <div class="expense-form-grid">
-            <label>Time period<select id="expensePeriod" name="period"><option value="Monthly">Monthly</option><option value="Weekly">Weekly</option></select></label>
-            <label>Total money<input id="totalMoney" name="money" type="number" min="0" step="0.01" placeholder="0.00" required></label>
+          <label>Spending limit treatment
+            <select name="spendingLimit">
+              <option value="included">Count toward spending limit</option>
+              <option value="outside">Outside the spending limit</option>
+            </select>
+          </label>
+          <small class="field-hint">Outside-limit expenses still reduce your allowance, but do not count toward your spending limit.</small>
+          <div class="cycle-preview" aria-live="polite">
+            <div><span>Allowance remaining</span><strong id="expenseAllowanceLeft">₱0.00</strong></div>
+            <div><span id="expenseLimitLabel">Limit left today</span><strong id="expenseLimitLeft">₱0.00</strong></div>
           </div>
-          <p class="tag-heading">Tag your expenses <span>Optional</span></p>
+          <p class="tag-heading">Tag your expenses <span>Enter at least one</span></p>
           <div class="tag-grid">
             <label>Bills<input name="bills" type="number" min="0" step="0.01" value="0"></label>
             <label>Food<input name="food" type="number" min="0" step="0.01" value="0"></label>
@@ -163,6 +171,7 @@
             <label>Emergency<input name="emergency" type="number" min="0" step="0.01" value="0"></label>
           </div>
           <div class="expense-total"><span>Total expense</span><strong id="expenseTotal">₱0.00</strong></div>
+          <p class="cycle-validation" id="expenseValidation" role="status"></p>
           <div class="expense-actions"><button class="quiet-button" id="cancelExpense" type="button">Cancel</button><button class="primary-button" type="submit">Save expense log <span aria-hidden="true">↗</span></button></div>
         </form>
       </div>
